@@ -8,15 +8,20 @@ import { ADMIN_COOKIE, ADMIN_COOKIE_OPTIONS, SESSION_LIMIT_SECONDS, adminConfig,
 const validStatuses = ['pending', 'approved', 'declined'];
 
 export async function signIn(_previous: { message: string; email: string }, formData: FormData) {
-  const email = String(formData.get('email') ?? '').trim().toLowerCase();
-  const failure = (message: string) => ({ message, email: email.slice(0, 254) });
+  const username = String(formData.get('username') ?? '').trim().toLowerCase();
+  const failure = (message: string) => ({ message, email: username.slice(0, 32) });
   const config = adminConfig();
   if (!config) return failure('Sign-in is not configured yet. Contact the community team.');
   const password = String(formData.get('password') ?? '');
-  if (email.length > 254 || !email.includes('@') || password.length < 1 || password.length > 1024) return failure('Sign-in failed. Check your credentials and administrator authorization.');
+  if (username !== 'admin' || password.length < 1 || password.length > 1024) return failure('Sign-in failed. Check your credentials and administrator authorization.');
   let token: string | null = null;
   let ttl = 0;
   try {
+    // Resolve the one configured administrator on the server. Do not expose their email.
+    const account = await adminDataClient().auth.admin.getUserById(config.adminId);
+    const email = account.data?.user?.email;
+    if (account.error || !email || account.data.user?.id.toLowerCase() !== config.adminId)
+      return failure('Sign-in failed. Check your credentials and administrator authorization.');
     const { data, error } = await authClient(config).auth.signInWithPassword({ email, password });
     if (!error && data.session && data.user && data.user.id.toLowerCase() === config.adminId) {
       token = data.session.access_token;
